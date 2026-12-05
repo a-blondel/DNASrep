@@ -22,6 +22,11 @@ RUN printf 'openssl_conf = openssl_init\n[openssl_init]\nproviders = provider_se
 	> /etc/dnas-openssl.cnf
 ENV OPENSSL_CONF=/etc/dnas-openssl.cnf
 
+# Uncaptured titles: fallback = answer with the gateway's success.raw instead of
+# error.raw (captured titles are replayed unchanged) | off = original behaviour.
+# Passed to PHP through PassEnv in conf/dnas.conf.
+ENV FORCE_SUCCESS=fallback
+
 COPY app/dnas/ /var/www/dnas/
 COPY conf/dnas.conf /etc/apache2/sites-available/dnas.conf
 # Cap prefork workers (bounded RAM on small hosts)
@@ -30,7 +35,8 @@ COPY conf/mpm_prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
 RUN a2ensite dnas \
 	&& chown -R www-data:www-data /var/www/dnas \
 	&& ln -sf /proc/self/fd/1 /var/log/apache2/dnas_access.log \
-	&& ln -sf /proc/self/fd/2 /var/log/apache2/dnas_error.log
+	&& ln -sf /proc/self/fd/2 /var/log/apache2/dnas_error.log \
+	&& ln -sf /proc/self/fd/2 /var/log/apache2/error.log
 
 EXPOSE 80
 

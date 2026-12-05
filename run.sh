@@ -7,13 +7,14 @@
 #   bash run.sh [region]        region = eu (default) | us | jp
 #   sudo bash run.sh us         (if docker needs root on this host)
 #
-# Overridable via env: DNAS_IMAGE, DNAS_TAG, REGEN_CERTS
+# Overridable via env: DNAS_IMAGE, DNAS_TAG, REGEN_CERTS, FORCE_SUCCESS
 set -e
 
 REGION="${1:-${REGION:-eu}}"
 IMAGE="${DNAS_IMAGE:-ghcr.io/a-blondel/dnasrep}"
 TAG="${DNAS_TAG:-latest}"
 REGEN_CERTS="${REGEN_CERTS:-true}"
+FORCE_SUCCESS="${FORCE_SUCCESS:-fallback}"
 
 echo "Deploying DNASrep (region=${REGION}, image=${IMAGE}, tag=${TAG})"
 
@@ -28,7 +29,7 @@ docker pull "${IMAGE}/tls:${TAG}"
 docker rm -f dnas-web dnas-tls 2>/dev/null || true
 
 docker run -d --name dnas-web --network dnas --network-alias web --restart unless-stopped \
-	--memory 128m "${IMAGE}/web:${TAG}"
+	--memory 128m -e FORCE_SUCCESS="${FORCE_SUCCESS}" "${IMAGE}/web:${TAG}"
 
 docker run -d --name dnas-tls --network dnas --restart unless-stopped \
 	--memory 64m -p 443:443 \

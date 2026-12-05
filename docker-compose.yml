@@ -4,6 +4,10 @@ services:
     image: ${DNAS_IMAGE:-ghcr.io/a-blondel/dnasrep}/web:${DNAS_TAG:-latest}
     container_name: dnas-web
     restart: unless-stopped
+    environment:
+      # Titles without a captured packet: fallback = answer with success.raw
+      # (captured titles are replayed unchanged) | off = error.raw (original DNASrep)
+      FORCE_SUCCESS: ${FORCE_SUCCESS:-fallback}
     expose:
       - "80"
     # RAM safety net (small hosts). Adjust if needed.

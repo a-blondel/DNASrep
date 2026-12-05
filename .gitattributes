@@ -7,3 +7,5 @@ Dockerfile  text eol=lf
 
 # Captured DNAS packet files are binary; never normalize line endings.
 web/app/dnas/**/packets/** binary
+# error.raw / success.raw replies are binary too.
+*.raw       binary

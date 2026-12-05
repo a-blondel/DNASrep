@@ -122,6 +122,7 @@ gate1.eu.dnas.playstation.org  ->  <HOST_IP>     # or gate1.us / gate1.jp
 | `HOST_IP`     | `0.0.0.0` | Host IP to publish 443 on |
 | `REGION`      | `eu`      | Region served: `eu`, `us` or `jp` |
 | `REGEN_CERTS` | `true`    | `true` (if missing) / `force` (every start) / `false` (use mounted certs) |
+| `FORCE_SUCCESS` | `fallback` | `fallback` (uncaptured titles get `success.raw`) / `off` (uncaptured titles get `error.raw`, original behaviour). See [Force-success fallback](#force-success-fallback-experimental) |
 
 ## Certificates
 
@@ -263,6 +264,53 @@ the upstream project.
 | X Men Legends II Rise of Apocalypse |  |  | X |
 | XIII |  |  | X |
 | hack fragment |  | X |  |
+
+### Install queries
+
+Before a title saves DNAS-encrypted data, such as a downloaded patch, it sends
+an install query. In that query, byte 1 of the query type is `0x10` (install)
+instead of `0x18` (normal network start). Almost no install queries were
+captured, so these titles used to get `error.raw` and the save failed.
+
+A real install reply is the normal reply with byte 1 set to `0x10` and nothing
+else changed. When an install query has no capture of its own, the server
+answers with the title's normal (`0x18`) capture relabelled `0x10`. If that is
+missing too, it uses the title's unique-ID (`0x08`) capture. The install
+authentication only checks the reply status, so the unique-ID reply works as
+well. The connect endpoint still encrypts the relabelled reply as usual.
+
+This applies to both endpoints and runs before the force-success fallback, so
+a supported title gets its real capture rather than `success.raw`. Each case is
+logged as
+`dnas: install query "<gameID>_<qrytype>": answering with <other capture> as an install reply`.
+
+### Force-success fallback (experimental)
+
+Titles without a captured packet would normally get the gateway's `error.raw`
+("auth failed"). With `FORCE_SUCCESS=fallback` (the default) they get the
+gateway's `success.raw` instead. Captured titles are still replayed exactly as
+before, so the rule is: **DNASrep replay for supported games, otherwise try
+force-success.**
+
+- It covers both endpoints, `v2.5_i-connect` and `v2.5_others`. `success.raw`
+  is sent without the 3DES envelope, like `error.raw`.
+- Byte 1, the DNAS operation, is relabelled to match the request. A normal
+  query gets `01 18`, an install query `01 10` and the PS2BBN Navigator `01 22`.
+  One `success.raw` therefore serves every operation.
+- Malformed requests still get `error.raw`. If `success.raw` is missing, the
+  request gets `error.raw` as well.
+- Each forced reply is logged as
+  `dnas: force-success: no capture "<gameID>_<qrytype>" - answering with success.raw`
+  (`docker logs dnas-web`).
+
+**Known limit:** whether a console accepts the generic reply depends on the
+title. Titles whose DNAS library is **2.80, 3.00 or 3.01 do not authenticate**
+with `success.raw` (tested on real hardware). These versions most likely check
+the encrypted connect reply, which `success.raw` skips. Such titles fail as they
+would with `error.raw`, so the fallback costs nothing for them. Set
+`FORCE_SUCCESS=off` to restore the original behaviour.
+
+Full credits to [dnasrep-go](https://github.com/NoTjugotre/dnasrep-go).
 
 ### PS2BBN preservation of update files
 

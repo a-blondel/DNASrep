@@ -56,13 +56,39 @@
   $des_key3 = pack("H*", substr($fullkey, 0x20, 0x10));
   $xor_seed = pack("H*", substr($fullkey, 0x30, 0x10));  
 
+  // install query (byte 1 = 0x10, sent before a title saves DNAS-encrypted data
+  // such as a downloaded patch) without a capture of its own: a real install
+  // reply is the normal reply with byte 1 set to 0x10, so answer with the
+  // title's normal (0x18) capture, or failing that its unique-ID (0x08) one,
+  // relabelled as an install reply (ported from dnasrep-go)
+  $reply = file_get_contents('./packets/'.$fname);
+  if($reply === false && strlen($gameID) == 8 && strlen($qrytype) == 4 && $qrytype[1] == "\x10") {
+    foreach(array("\x18", "\x08") as $op) {
+      $other = $qrytype;
+      $other[1] = $op;
+      $oname = bin2hex($gameID)."_".bin2hex($other);
+      if(($reply = @file_get_contents('./packets/'.$oname)) !== false && strlen($reply) >= 0x148) {
+        $reply[1] = "\x10";
+        error_log("dnas: install query \"".$fname."\": answering with ".$oname." as an install reply");
+        break;
+      }
+      $reply = false;
+    }
+  }
+
   // step 1 - prepare the answer
-  if($packet = file_get_contents('./packets/'.$fname)) {
+  if($packet = $reply) {
     // step 2 - encrypt with keyset from query packet
     $packet = encrypt3n($packet, 0xc8, 0x20, $des_key1, $des_key2, $des_key3, $xor_seed);
 
     // step 3 - encrypt with envelope keyset
     $packet = encrypt3n($packet, 0x28, 0x120, pack("H*", "eb711416cb0ab016"), pack("H*", "ae190174b5ce6339"), pack("H*", "7b01b91880145e34"), pack("H*", "c510a6400a9b022f"));
+  }
+  // step 4 - no capture for this title: force-success fallback or error.raw
+  else if(getenv('FORCE_SUCCESS') !== 'off' && strlen($gameID) == 8 && strlen($qrytype) == 4 && ($packet = file_get_contents('./success.raw')) !== false && strlen($packet) > 1) {
+    // relabel byte 1 (DNAS operation) to match the query: 0x18 normal, 0x10 install, 0x22 PSBBN...
+    $packet[1] = $qrytype[1];
+    error_log("dnas: force-success: no capture \"".$fname."\" - answering with success.raw");
   }
   else {
     $packet = file_get_contents('./error.raw');
